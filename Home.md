@@ -1,4 +1,4 @@
-(Kezdetleges/WI, néhány link valószínűleg nem működik)
+(Kezdetleges/WIP, néhány link valószínűleg nem működik)
 
 ## 1. Adatgyűjtés
 A ChIP-Seq kísérletek kiindulópontja a [ChIP-Atlas-on elérhető metaadat](https://github.com/inutano/chip-atlas/wiki#tables-summarizing-metadata-and-files) táblázata. A szűrés a BRENDA Tissue Ontology és Cellosaurus adatbázisokban található sejtvonalak segítségével, valamint kulcsszavak manuális megadásával történt. A szűrt sejtvonalak nevei és egyéb kulcsszavak a [cell_lines](https://github.com/kadan02/NativeTissueChIP/tree/master/data/raw/cell_lines) mappában találhatóak. 
