@@ -1,76 +1,108 @@
-(Kezdetleges/WIP, néhány link valószínűleg nem működik)
+# 1. Előfeltételek a teljes pipeline futtatásához
+- [Python 3](https://www.python.org/downloads/)
+- A következő python könyvtárak:
+  - [pandas](https://pandas.pydata.org/docs/getting_started/install.html)
+  - [openai](https://github.com/openai/openai-python)
+  - [rapidfuzz](https://pypi.org/project/RapidFuzz/)
+  - [sklearn](https://scikit-learn.org/stable/install.html)
+- [BEDTools](https://bedtools.readthedocs.io/en/latest/content/installation.html)
+- ChIPAtlas [Metaadat táblázat](https://github.com/inutano/chip-atlas/wiki#9-downloads)
+- Genome assembly (pl. [humán - Ensembl FTP](ftp://ftp.ensembl.org/pub/release-114/fasta/homo_sapiens/dna/))
 
-## 1. Adatgyűjtés
-A ChIP-Seq kísérletek kiindulópontja a [ChIP-Atlas-on elérhető metaadat](https://github.com/inutano/chip-atlas/wiki#tables-summarizing-metadata-and-files) táblázata. A szűrés a BRENDA Tissue Ontology és Cellosaurus adatbázisokban található sejtvonalak segítségével, valamint kulcsszavak manuális megadásával történt. A szűrt sejtvonalak nevei és egyéb kulcsszavak a [cell_lines](https://github.com/kadan02/NativeTissueChIP/tree/master/data/raw/cell_lines) mappában találhatóak. 
+A repository klónozásá során a sejtvonalnevek listái a [Cellosaurus](https://ftp.expasy.org/databases/cellosaurus/) és a BRENDA Tissue Ontology [CL_0000010 azonosítójú](http://purl.obolibrary.org/obo/CL_0000010) listái letöltődnek. Továbbá szükséges egy promóter koordinátákat tartalmazó BED fájl, ami szintén a klónozással letöltésre kerül. 
 
-## 2. Feldolgozás
+# 2. Metaadat feldolgozás
 
-### 2.1 Kezdeti szűrés
+### 2.1 Előfeldolgozás és kezdeti szűrés
 
-A ChIP-Atlas experiment listájából a releváns sorok kiválasztása (hg38 genom, TF kategória).
+Az első lépésben metaadat táblázatot olyan formába hozzuk, amin az osztályozás könnyen elvégezhető. Ez a kezdeti kulcsszavas szűrést is jelenti.
 
-A ChIP-Atlas-on elérhető ExperimentList.tab sorai a "hg38" és "TF and others" értékekkel rendelkező sorokra vannak szűrve ([filter_experiments.py](https://github.com/kadan02/NativeTissueChIP/blob/master/scripts/filter_experiments.py)) Az [output](https://github.com/kadan02/native_tissue_chip-seq_experiments/blob/master/tsv/hg38_TF_filtered_experiments_relevant_columns.tsv)
+1. A ChipAtlas-ról letöltött [metaadat táblázatot](https://github.com/inutano/chip-atlas/wiki#9-downloads) a /data/raw/metadata mappába kell helyezni.
+2. A [preprocess_metadata.py](https://github.com/kadan02/NativeTissueChIP/blob/master/scripts/preprocess_metadata.py) script futtatása.
+   - `python preprocess_metadata.py`
+   - A vizsgálni kívánt organizmus referenciagenomjának nevét a `genome_version` változóban kell megadni.Pl. `genome_version = hg38`
+   - További módosításokért, beleértve a szűrések feltételeinek változtatását lásd a kódban a `# Konfiguráció` és `# Konfiguráció vége` közötti szekciót.
 
-### 2.2 Szövet minőség szűrés
+### 2.2 LLM/"hibrid" osztályozás
 
-A jelentős kihívás a betegség, génmanipuláció, gyógyszeres vagy egyéb kezeléssel végrehajtott kísérletek/sequencing run-ok kiszűrése és a "natív" szövetkeben végrehajtottak megtartása.
+Ebben a lépésben a feldolgozott metaadat táblázat (`'human_preprocessed.tsv'`) sorait próbáljuk meg osztályozni a fuzzy string matching alapú kulcsszavas kereséssel és az LLM alapú osztályozással.
 
- A kezdeti szövet-minőség szűrést a [filter_native_tissues.py script](https://github.com/kadan02/native_tissue_chip-seq_experiments/blob/master/filter_native_tissues.py) végzi:
-   - A [cell_lines](https://github.com/kadan02/native_tissue_chip-seq_experiments/tree/master/cell_lines) mappában lévő fájlok tartalmazzák azokat a kulcsszavakat, amelyek ki vannak szűrve az adott oszlopokból. [Több információ a kulcsszavakról.](https://github.com/kadan02/NativeTissueChIP/blob/master/cell_lines/README.md)  
+1. [classification_config.py](https://github.com/kadan02/NativeTissueChIP/blob/master/scripts/classification_config.py) fájlban a kívánt változók változtatása.
+   - **❗FONTOS:** Az LLM működéséhez a `LLM_SERVER_URL` `LLM_API_KEY` és `LLM_MODEL_NAME` változók értékeit meg kell adni. Ezek megadhatóak a környezet root-jában létrehozott `api_variables.env` fájlban, vagy közvetlenül a scriptben.
+     - Lokális modell futtatása esetén: 
+       - `LLM_SERVER_URL = http://127.0.0.1:1234/v1`
+       - `LLM_API_KEY = None`.
+2. A [classification_main.py](https://github.com/kadan02/NativeTissueChIP/blob/master/scripts/classification_main.py) futtatása:
+   - `python classification_main.py`
+     - Az `llm_only_mode` változó megadásával álltítható a "csak-LLM" vagy hibrid mód.
 
-Lényegében a következő [oszlopokra](https://github.com/inutano/chip-atlas/wiki#tables-summarizing-metadata-and-files) történt a szűrés:
-- Track type
-    - Szűrve: "GFP", "Epitope tags"
-- Cell type class
-    - Szűrve: "Placenta", "Embryo", "Pluripotent stem cell", "No description"
-- Cell type 
-    - Szűrve: embrionális, beteg és kulturált sejtvonalak nevei. Lásd cell_lines mappát.
+    
+# 3. Bioinformatikai feldolgozás
+### 3.1 BED fájlok letöltése
 
-A sejt/szövet-minőségi kulcszavas szűréses eredményei [itt](https://github.com/kadan02/native_tissue_chip-seq_experiments/blob/master/tsv/hg38_native_experiments.tsv) találhatóak.
-Az [LLM-el feldolgozott szűrés]() eredményei itt találhatóak.
+1. A "Cell type class"-onkénti nagyobb (minden TF-et és Cell type-ot tartalmazó) BED fájlokat a [ChIP-Atlas Peak Browser](https://chip-atlas.org/peak_browser)-en felületén keresztül kell letölteni. A következőeket kell választani: 
+- `1. Track type class` -> `ChIP: TFs and Others`
+- `2. Cell type class` (én ezeken végeztem analízist): 
+  - `Adipocyte`
+  - `Blood`
+  - `Bone`
+  - `Cardiovascular`
+  - `Digestive Tract`
+  - `Epidermis`
+  - `Gonad`
+  - `Kidney`
+  - `Liver`
+  - `Lung`
+  - `Muscle`
+  - `Neural`
+  - `Others`
+  - `Pancreas`
+  - `Placenta`
+  - `Prostate`
+  - `Uterus`
+- `3. Threshold for Significance` -> `50`
+2. A fájlokat a `/data/raw/bed/` mappába kell menteni.
 
-### 2.3 BED fájlok
+*Megjyegyzés: Ezek nagyméretű fájlok, kb. 100 GB-nyi tárhely szüskéges a humán és egér adatok feldolgozása során.*
 
-A "Cell type class"-onkénti nagyobb (minden TF-et és Cell type-ot tartalmazó) BED fájlok a [ChIP-Atlas Peak Browser](https://chip-atlas.org/peak_browser)-en felületén keresztül lettek letöltve. A cél csak azoknak a kísérleteknek a kiválasztása, amelyek megfelelnek a natív szűrés kritériumainak a [ez alapján](https://github.com/kadan02/NativeTissueChIP/blob/master/results/metadata/2025_02_27_16_59_46_native_ids.tsv). A [filter_beds.py](https://github.com/kadan02/NativeTissueChIP/blob/master/scripts/filter_beds.py) szűri ki azokat az Experiment ID-vel rendelkező sorokat ebből a bed fájlból, amelyek az előbbi táblázatban megtalálhatóak. Egy könyvtárrendszert hoz létre a szövet kategóriáknak (Cell type class) megfelelően, és a filtered_SZÖVETNÉV_.bed fájlokba kerül az output.
+### 3.2. BED fájlok szűrése 
+[filter_beds.py](https://github.com/kadan02/NativeTissueChIP/blob/master/scripts/filter_beds.py) futtatása.
+`python filter_beds.py`
+ - A `native_metadata_table` változóban meg kell adni a natív sorokat tartalmazó metaadat táblázatot.
+ - A `tissue_bed_file` változóban pedig az adott BED fájl útvonalát kell megadni.
+ - Egyelőre ezt minden BED fájlra külön le kell futtatni.
 
-### 2.4 Peak - promoter overlapping
-A csak natív-szövetekre szűrt BED fájlok és a hg38 genom promóterjeit tartalmazó hg38promoters.bed fájl a BEDTools csomag segítségével van feldolgozva.
-A tüdő példájával:
+Ezzel azoknak a szekvenálási futtatásoknak az adatait szűrjük ki, amelyek a feltételeknek (natív) megfelelnek.
+
+### 3.3 Peak - promoter átfedés
+
+Az [intersect_beds.sh](https://github.com/kadan02/NativeTissueChIP/blob/master/scripts/intersect_beds.sh) futtatása.
+
+Ebben a szűrt BED fájlok és a promóterkoordinátákat tartalmazó BED fájl a BEDTools csomag segítségével van feldolgozva. A tüdő példájával:
 ```
 bedtools intersect -a hg38promoters.bed -b Lng/filtered_Lng.bed -wa -wb > Lng/intersected_Lng.bed
 ```
-Az [intersect_beds.sh](https://github.com/kadan02/NativeTissueChIP/blob/master/scripts/intersect_beds.sh) minden bed/ alatt található almappába elhelyezett filtered_${tissue_name}.bed ([ezzel a scripttel](https://github.com/kadan02/NativeTissueChIP/blob/master/scripts/filter_beds.py) létrehozott) fájlt feldolgoz ilyen módon automatikusan.
+A script futtatása minden bed/ alatt található almappába elhelyezett filtered_${tissue_name}.bed fájlt feldolgoz.
 
-A feldolgozott BED fájlok a [releases](https://github.com/kadan02/native_tissue_chip-seq_experiments/releases) linkről tölthetőek le.
+### 3.4 Kötőhely szekvenciák
 
-### 2.5 Kötőhely szekvenciák
+[all_tissue_bedtools_to_fasta.sh](https://github.com/kadan02/NativeTissueChIP/blob/master/scripts/all_tissue_bedtools_to_fasta.sh) -  Minden bed/ alatt található almappába elhelyezett intersected_${tissue_name}.bed fájl koordinátáiból előállítja a transzkripciós faktor kötőhely szekvenciáit.
 
-[all_tissue_bedtools_to_fasta.sh](https://github.com/kadan02/NativeTissueChIP/blob/master/scripts/all_tissue_bedtools_to_fasta.sh) - Szintén minden bed/ alatt található almappába elhelyezett intersected_${tissue_name}.bed fájl koordinátáiból előállítja a transzkripciós faktor kötőhely szekvenciáit a fasta mappába.
+### 3.5 ID Mapping
+1. Az [extract_gene_names.py](https://github.com/kadan02/NativeTissueChIP/blob/master/scripts/extract_gene_names.py) futtatása. 
+- Ez az intersected_TISSUE_NAME.bed fájlokból előállít szövetenként egy .txt fájlt, amelyek csak a Transzkripciós faktor - Target gén interakciók génneveit tartalmazzák. 
+- Készít egy [másik txt fájlt](combined_gene_names.txt) is, amely minden egyedi génnevet tartalmaz az összes bed fájlból. 
 
-### 2.6 ID Mapping
- Az [extract_gene_names.py](https://github.com/kadan02/NativeTissueChIP/blob/master/scripts/extract_gene_names.py) az intersected_TISSUE_NAME.bed fájlokból előállít szövetenként egy .txt fájlt, amelyek csak a Transzkripciós faktor - Target gén interakciók génneveit tartalmazzák. Készít egy [másik txt fájlt](combined_gene_names.txt) is, amely minden egyedi génnevet tartalmaz az összes bed fájlból. 
+2. Uniprot [ID Mapping online eszközének]((https://www.uniprot.org/id-mapping)) használata. A bemeneti adatok a [combined_gene_names.txt](https://github.com/kadan02/NativeTissueChIP/blob/master/interactions/combined_gene_names.txt) sorai, az alábbi beállításokkal:
 
-Az ID mappelés a [Uniprot 'ID Mapping' tool-jával]((https://www.uniprot.org/id-mapping)) történt. A bemeneti adatok a [combined_gene_names.txt](https://github.com/kadan02/NativeTissueChIP/blob/master/interactions/combined_gene_names.txt) sorai, az alábbi beállításokkal:
-
-Bemeneti beállítások:
+- Bemeneti beállítások:
    - From database: Gene Name 
    - To database: UniProtKB 
    - Restrict by organism: Homo sapiens, etc.
 
-Letöltés beállítások:
+- Letöltés beállítások:
    - Format: TSV
    - Columns: GeneID, Reviewed
 
-### 2.7 Interakciós table előállítása
+### 3.6 Interakciós table előállítása
 [create_interaction_table.py](https://github.com/kadan02/NativeTissueChIP/blob/master/scripts/create_interaction_table.py) - Minden egyedi transzkripciós faktor - target gén interakció megfelelő adatait tsv fájlokba írja szövetenként. [Eredmény itt.](https://github.com/kadan02/NativeTissueChIP/tree/master/results/interactions)
-
-## 3. Statisztikák
-Az átszűrt humán adatok:
-- Összes SRA Experiment: 3090
-- Egyedi TF-ek: 317
-- Különböző sejtcsoport kategóriák: 190
-
-A szűrésen nem humán átjutott adatok:
-- Összes SRA Experiment: 30076
-- Egyedi TF-ek: 1819
-- Különböző sejtcsoport kategóriák: 1034
