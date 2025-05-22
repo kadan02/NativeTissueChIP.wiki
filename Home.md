@@ -9,7 +9,7 @@
 - ChIPAtlas [Metaadat táblázat](https://github.com/inutano/chip-atlas/wiki#9-downloads)
 - Genome assembly (pl. [humán - Ensembl FTP](ftp://ftp.ensembl.org/pub/release-114/fasta/homo_sapiens/dna/))
 
-A repository klónozásá során a sejtvonalnevek listái a [Cellosaurus](https://ftp.expasy.org/databases/cellosaurus/) és a BRENDA Tissue Ontology [CL_0000010 azonosítójú](http://purl.obolibrary.org/obo/CL_0000010) listái letöltődnek. Továbbá szükséges egy promóter koordinátákat tartalmazó BED fájl, ami szintén a klónozással letöltésre kerül. 
+A repository klónozásá során a sejtvonalnevek listái ([Cellosaurus](https://ftp.expasy.org/databases/cellosaurus/) és a BRENDA Tissue Ontology [CL_0000010 azonosítójú](http://purl.obolibrary.org/obo/CL_0000010) listái) letöltődnek. Továbbá szükséges egy promóter koordinátákat tartalmazó BED fájl, ami szintén a klónozással letöltésre kerül. 
 
 # 2. Metaadat feldolgozás
 
